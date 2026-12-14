@@ -124,7 +124,8 @@ class PolarH10:
 
     def _on_disconnect(self, _client: BleakClient) -> None:
         if not self._closing:
-            log.warning("sensor disconnected")
+            # whoever passed a callback reports the drop itself; avoid saying it twice
+            (log.info if self._on_disconnected else log.warning)("sensor disconnected")
         self._active.clear()
         if self._on_disconnected:
             self._on_disconnected()

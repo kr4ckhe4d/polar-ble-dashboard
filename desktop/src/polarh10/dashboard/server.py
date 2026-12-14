@@ -18,7 +18,7 @@ from collections import deque
 from pathlib import Path
 from typing import Any, Deque, Dict, List, Optional, Set, Tuple
 
-from aiohttp import WSMsgType, web
+from aiohttp import WSCloseCode, WSMsgType, web
 
 from ..protocol import AccSample, EcgSample, HeartRate, MeasurementType
 
@@ -28,6 +28,13 @@ log = logging.getLogger(__name__)
 ACC_RATES = (25, 50, 100, 200)
 ACC_RANGES = (2, 4, 8)
 ECG_RATE = 130
+# A link that stays up at least this long counts as a good session, so the
+# reconnect back-off starts again from the shortest delay afterwards.
+STABLE_AFTER_S = 30.0
+# Wait before reconnect attempt n (0-based): base + n * step seconds, capped.
+RECONNECT_BASE_S = 2.0
+RECONNECT_STEP_S = 3.0
+RECONNECT_MAX_S = 15.0
 
 
 def now_ms() -> float:
@@ -355,12 +362,17 @@ class Dashboard:
 
     # ---- connection supervisor -------------------------------------------
 
-    async def _wait_kick(self, timeout: Optional[float]) -> None:
+    async def _wait_kick(self, timeout: Optional[float], also: Optional[asyncio.Event] = None) -> None:
+        """Sleep until a browser command kicks us, ``also`` is set, or ``timeout`` passes."""
         assert self._kick is not None
+        waiters = [asyncio.ensure_future(self._kick.wait())]
+        if also is not None:
+            waiters.append(asyncio.ensure_future(also.wait()))
         try:
-            await asyncio.wait_for(self._kick.wait(), timeout)
-        except asyncio.TimeoutError:
-            pass
+            await asyncio.wait(waiters, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for w in waiters:
+                w.cancel()
         self._kick.clear()
 
     async def _find(self) -> Tuple[Any, Optional[int]]:
@@ -397,7 +409,12 @@ class Dashboard:
                     await self._run_demo()
                 else:
                     await self._run_sensor()
-                attempt = 0
+                stable = (
+                    self.connected_since is not None
+                    and now_ms() - self.connected_since >= STABLE_AFTER_S * 1000
+                )
+                # a link that drops again within seconds is treated like a failure
+                attempt = 0 if stable else attempt + 1
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
@@ -406,9 +423,10 @@ class Dashboard:
             self.h10 = None
             self.connected_since = None
             if self.want_connected and not self._stopping:
-                delay = min(2 + attempt * 2, 15)
+                delay = min(RECONNECT_BASE_S + (attempt - 1) * RECONNECT_STEP_S, RECONNECT_MAX_S)
+                delay = max(delay, RECONNECT_BASE_S)
                 self.set_state("reconnecting")
-                self.event("info", f"Reconnecting in {delay}s…")
+                self.event("info", f"Reconnecting in {delay:g}s…")
                 await self._wait_kick(delay)
 
     async def _run_sensor(self) -> None:
@@ -424,24 +442,43 @@ class Dashboard:
         self.device = {"name": device.name, "address": device.address, "rssi": rssi}
         self.set_state("connecting")
         self.event("info", f"Connecting to {device.name} (RSSI {rssi} dBm)")
-        h10 = PolarH10(device, disconnected=self.kick)
+        # Set when this connection drops. It is separate from the command kick, so a
+        # drop can't cut short the back-off delay before the next attempt.
+        lost = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        h10 = PolarH10(device, disconnected=lambda: loop.call_soon_threadsafe(lost.set))
         await h10.connect()
         connected_target = self.target
         try:
-            info = await h10.device_info()
-            battery = await h10.battery_level()
-            features = [m.name for m in await h10.supported_measurements()]
-            self.h10 = h10
-            self.connected_since = now_ms()
-            self.set_state("connected", info=info, battery=battery, features=features)
-            self.event("info", f"Connected · firmware {info.get('firmware', '?')} · battery {battery}%")
-            await h10.start_heart_rate(self.on_hr)
-            await h10.start_ecg(self.on_ecg, sample_rate=ECG_RATE)
-            await h10.start_acc(self.on_acc, sample_rate=self.acc_rate, range_g=self.acc_range)
+            try:
+                info = await h10.device_info()
+                battery = await h10.battery_level()
+                features = [m.name for m in await h10.supported_measurements()]
+                self.h10 = h10
+                self.connected_since = now_ms()
+                self.set_state("connected", info=info, battery=battery, features=features)
+                self.event("info", f"Connected · firmware {info.get('firmware', '?')} · battery {battery}%")
+                await h10.start_heart_rate(self.on_hr)
+                await h10.start_ecg(self.on_ecg, sample_rate=ECG_RATE)
+                await h10.start_acc(self.on_acc, sample_rate=self.acc_rate, range_g=self.acc_range)
+            except Exception as exc:
+                if h10.is_connected:
+                    raise
+                # Bleak's own message here ("Service Discovery has not been performed
+                # yet" and similar) only means the link went away mid-setup.
+                raise ConnectionError(
+                    "the strap dropped the connection while streams were starting "
+                    "(weak signal or out of range); will try again"
+                ) from exc
             self.event("info", f"Streaming HR, ECG {ECG_RATE} Hz, ACC {self.acc_rate} Hz ±{self.acc_range} G")
             last_battery = time.monotonic()
-            while h10.is_connected and self.want_connected and self.target == connected_target:
-                await self._wait_kick(5.0)
+            while (
+                h10.is_connected
+                and not lost.is_set()
+                and self.want_connected
+                and self.target == connected_target
+            ):
+                await self._wait_kick(5.0, also=lost)
                 if h10.is_connected and time.monotonic() - last_battery > 60:
                     last_battery = time.monotonic()
                     try:
@@ -449,7 +486,7 @@ class Dashboard:
                         self.broadcast(self.status_msg())
                     except Exception:
                         pass
-            if not h10.is_connected:
+            if lost.is_set() or not h10.is_connected:
                 self.event("warn", "Sensor disconnected")
         finally:
             self.h10 = None
@@ -559,10 +596,22 @@ class Dashboard:
                 asyncio.ensure_future(self.stats_loop()),
             ]
 
+        async def on_shutdown(_app):
+            # Runs before aiohttp waits for open requests to finish. Browser tabs hold
+            # their WebSocket open for good, so close them or shutdown stalls.
+            self._stopping = True
+            self.want_connected = False
+            self.kick()
+            for client in list(self.clients):
+                await client.ws.close(code=WSCloseCode.GOING_AWAY, message=b"server shutting down")
+
         async def on_cleanup(_app):
             self._stopping = True
             self.want_connected = False
             self.kick()
+            # let the supervisor stop the streams and disconnect the strap cleanly
+            if self._tasks:
+                await asyncio.wait(self._tasks[:1], timeout=5.0)
             for task in self._tasks:
                 task.cancel()
             for task in self._tasks:
@@ -573,6 +622,7 @@ class Dashboard:
             self.recorder.stop()
 
         app.on_startup.append(on_startup)
+        app.on_shutdown.append(on_shutdown)
         app.on_cleanup.append(on_cleanup)
         return app
 
@@ -584,7 +634,8 @@ async def serve(
     **kwargs: Any,
 ) -> None:
     dash = Dashboard(**kwargs)
-    runner = web.AppRunner(dash.make_app())
+    # A short grace period: on_shutdown closes the WebSockets, so nothing should need it.
+    runner = web.AppRunner(dash.make_app(), shutdown_timeout=3.0)
     await runner.setup()
     site = web.TCPSite(runner, host, port)
     await site.start()
