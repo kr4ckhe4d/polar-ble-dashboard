@@ -25,7 +25,9 @@ export class Surface {
     this.canvas.width = Math.round(w * dpr);
     this.canvas.height = Math.round(h * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // resizing wipes the canvas: repaint straight away instead of waiting for new data
     if (this.onResize) this.onResize(this);
+    else if (this.redraw) this.redraw();
   }
 
   clear() {
@@ -82,6 +84,7 @@ export function fmtDuration(sec) {
  *        series:[{xs,ys,color,width,dots,dotColors,area}], empty: "text" }
  */
 export function plot(s, opt) {
+  s.redraw = () => plot(s, opt);
   const ctx = s.ctx;
   s.clear();
   const pad = Object.assign({ l: 44, r: 10, t: 8, b: 22 }, opt.pad || {});
@@ -257,6 +260,7 @@ function drawSeries(ctx, sr, X, Y, W, x0, x1) {
 
 /** Bar chart (histogram). bins: [{x0,x1,v}] */
 export function bars(s, bins, opt) {
+  s.redraw = () => bars(s, bins, opt);
   const res = plot(s, { ...opt, series: [] });
   if (!res) return;
   const { X, Y, pad, W, H } = res;

@@ -86,9 +86,9 @@ phone or tablet on the same network.
 
 ![Heart rate trend, time in zone, RR tachogram, Poincaré plot and RR histogram](desktop/docs/screenshots/dashboard-trends.png)
 
-![HRV analysis table and Lomb–Scargle frequency spectrum](desktop/docs/screenshots/dashboard-hrv.png)
+![HRV analysis table, Lomb–Scargle frequency spectrum, accelerometer in motion view and posture](desktop/docs/screenshots/dashboard-hrv.png)
 
-![Accelerometer in motion view, posture, stream diagnostics, device details and event log](desktop/docs/screenshots/dashboard-motion.png)
+![Stream diagnostics, device details and event log](desktop/docs/screenshots/dashboard-diagnostics.png)
 
 <details>
 <summary>Full page</summary>
