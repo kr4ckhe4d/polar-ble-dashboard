@@ -1,10 +1,9 @@
 # polarh10: Polar H10 on your laptop or PC, with a live dashboard
 
-The official [Polar BLE SDK](https://github.com/polarofficial/polar-ble-sdk) only
-supports Android and iOS. This package ports the parts the **Polar H10** uses to
-Python, using [`bleak`](https://github.com/hbldh/bleak) for Bluetooth. It runs on
-**macOS, Windows 10/11 and Linux (BlueZ)**. It comes with a command-line tool and
-a live browser dashboard for ECG, heart rate, HRV and motion.
+A Python port of the [Polar BLE SDK](https://github.com/polarofficial/polar-ble-sdk)
+for the **Polar H10** chest strap, using [`bleak`](https://github.com/hbldh/bleak)
+for Bluetooth. It runs on **macOS, Windows 10/11 and Linux (BlueZ)** and comes with
+a command-line tool and a live browser dashboard for ECG, heart rate, HRV and motion.
 
 ![Live dashboard: vitals and ECG monitor](docs/screenshots/dashboard-top.png)
 
@@ -169,7 +168,7 @@ Lower-level control is available via `h10.available_settings(MeasurementType.ACC
 
 ## How it maps to the Polar SDK
 
-| SDK (Kotlin) | Here |
+| Polar BLE SDK | Here |
 |---|---|
 | `BlePMDClient` control point / data UUIDs, command flow | `device.PolarH10._command`, `start`, `stop` |
 | `PmdControlPointResponse`, `PmdSetting` | `protocol.parse_control_point_response`, `parse_settings`, `serialize_settings` |

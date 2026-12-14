@@ -1,515 +1,212 @@
-# Polar BLE SDK for sensors and watches
+# Polar H10 desktop and web dashboard
 
-Official SDK for Polar sensors and watches on **Android** and **iOS**. Build apps that connect via Bluetooth LE and stream real-time heart rate, ECG, accelerometer, PPG, and more from Polar devices.
+A Python port of the [Polar BLE SDK](https://github.com/polarofficial/polar-ble-sdk)
+for the **Polar H10** chest strap, using [`bleak`](https://github.com/hbldh/bleak)
+for Bluetooth. It runs on **macOS, Windows 10/11 and Linux (BlueZ)** and comes with
+a command-line tool and a live browser dashboard for ECG, heart rate, HRV and motion.
 
-> **This fork adds [`desktop/`](desktop/):** a Python port for the **Polar H10** on macOS, Windows and Linux, with a live browser dashboard for ECG, heart rate, HRV and motion. See [desktop/README.md](desktop/README.md).
->
-> ![Polar H10 live dashboard](desktop/docs/screenshots/dashboard-top.png)
+The project lives in [`desktop/`](desktop/): the `polarh10` Python package and
+its tests.
 
----
+![Live dashboard: vitals and ECG monitor](desktop/docs/screenshots/dashboard-top.png)
 
-## Contents
+<sub>Most screenshots use the built-in demo mode (`polar-h10 dashboard --demo`), which simulates a strap. [Two more below](#from-a-real-strap) come from a real Polar H10.</sub>
 
-- [Supported products](#supported-products)
-- [Documentation](#documentation)
-  - [API reference](#api-reference)
-- [Quickstart](#quickstart)
-  - [Android getting started](#android-getting-started)
-  - [iOS getting started](#ios-getting-started)
-- [Examples and demos](#examples-and-demos)
-- [Migration guides](#migration-guides)
-- [Troubleshooting and known issues](#troubleshooting-and-known-issues)
-- [Collaboration](#collaboration)
-- [Versioning Policy](#sdk-versioning-policy)
-- [License](#license)
-- [Third-party code and licenses](#third-party-code-and-licenses)
+| Stream | Source | Rate | Units |
+|---|---|---|---|
+| Heart rate + RR intervals | Standard BLE Heart Rate service | ~1 Hz | bpm, ms |
+| ECG | Polar PMD service | 130 Hz | µV |
+| Accelerometer | Polar PMD service | 25/50/100/200 Hz, ±2/4/8 G | milli-G |
+| Battery, device info | Standard BLE services | on request | %, strings |
 
----
+## Install
 
-### Project structure
-```
-├── sources/            # SDK source code (Android + iOS)
-├── examples/           # Example apps for Android and iOS utilizing most of the features from sdk
-├── demos/              # Contains Android ecg demo application
-├── documentation/      # SDK documentation and product guides
-├── technical_documentation/  # Technical specs and diagrams
-└── docs/               # Generated API documentation
-```
----
-## Supported products
+Python 3.9 or newer.
 
-| Sensor/Watch | Documentation |
-|--------------|---------------|
-| Polar 360 / Polar Loop | [Polar360.md](./documentation/products/Polar360.md) |
-| Polar H10 | [PolarH10.md](./documentation/products/PolarH10.md) |
-| Polar H9 | [PolarH9.md](./documentation/products/PolarH9.md) |
-| Polar Verity Sense | [PolarVeritySense.md](./documentation/products/PolarVeritySense.md) |
-| Polar OH1 | [PolarOH1.md](./documentation/products/PolarOH1.md) |
-| Polar Ignite 3 | [PolarIgnite3.md](./documentation/products/PolarIgnite3.md) |
-| Polar Vantage V3, M3, Grit X2 Pro, Grit X2, Street X | [PolarVantageV3andGritX2Pro.md](./documentation/products/PolarVantageV3andGritX2Pro.md) |
-| Polar Pacer / Pacer Pro | [PolarPacerAndPacerPro.md](./documentation/products/PolarPacerAndPacerPro.md) |
-
-For watch-specific guidance, see [Using SDK with Watches](./documentation/UsingSDKWithWatches.md).
-
----
-
-## Documentation
-
-### API reference
-- [Android API docs](https://polarofficial.github.io/polar-ble-sdk/polar-sdk-android/index.html)
-- [iOS API docs](https://polarofficial.github.io/polar-ble-sdk/polar-sdk-ios/index.html)
-
-### Guides
-| Topic | Link |
-|-------|------|
-| SDK Mode explained | [SdkModeExplained.md](./documentation/SdkModeExplained.md) |
-| Offline recording | [SdkOfflineRecordingExplained.md](./documentation/SdkOfflineRecordingExplained.md) |
-| Time system | [TimeSystemExplained.md](./documentation/TimeSystemExplained.md) |
-| First time use / device setup | [FirstTimeUse.md](./documentation/FirstTimeUse.md) |
-| Firmware updates | [FirmwareUpdate.md](./documentation/FirmwareUpdate.md) |
-| PPI data | [PPIData.md](./documentation/PPIData.md) |
-| Sync implementation | [SyncImplementationGuideline.md](./documentation/SyncImplementationGuideline.md) |
-
-### Technical documentation
-See the [technical_documentation](technical_documentation/) folder for detailed specifications (ECG, online/offline measurement formats).
-
-[↑ Back to contents](#contents)
-
----
-
-# Quickstart
-
-Get up and running with the Polar BLE SDK.
-
-### Android getting started
-
-### Installation
-
-1.  In `build.gradle` make sure the __minSdk__ is set to __33__ or higher.
-```gradle
-android {
-    ...
-    defaultConfig {
-        ...
-        minSdk 33
-    }
-}
+```bash
+git clone https://github.com/kr4ckhe4d/polar-ble-dashboard.git
+cd polar-ble-dashboard/desktop
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e .
 ```
 
-2. Add the JitPack repository to your repositories settings
+(or `uv venv && uv pip install -e .`)
 
-```gradle
-   ...
-    repositories {
-        ...
-        maven { url 'https://jitpack.io' }
-        ...
-    }
-}
+This repository is a fork of the Polar BLE SDK, which is large. To download only
+this folder:
+
+```bash
+git clone --filter=blob:none --sparse https://github.com/kr4ckhe4d/polar-ble-dashboard.git
+cd polar-ble-dashboard && git sparse-checkout add desktop && cd desktop
 ```
 
-3. Add the Polar BLE SDK dependency to your app.
-```gradle
-dependencies {
-    implementation 'com.github.polarofficial:polar-ble-sdk:${sdk_version}'
-}
+## Before you start
+
+* **Wear the strap and wet the electrodes.** The H10 only advertises when it
+  senses skin contact.
+* **Disconnect it from other apps** (Polar Flow, Polar Beat, Strava, your watch).
+  An H10 accepts two connections at most, and the PMD (ECG/ACC) service works
+  with only one client at a time.
+* **macOS:** the first run asks for Bluetooth permission for your terminal app
+  (System Settings → Privacy & Security → Bluetooth). Addresses on macOS look
+  like UUIDs, not MAC addresses: that is normal.
+* **Linux:** needs BlueZ 5.55+; your user must be allowed to use Bluetooth (often
+  the `bluetooth` group).
+* There's no need to pair the H10 in your OS Bluetooth settings.
+
+## Command line
+
+```bash
+polar-h10 scan                       # list nearby Polar devices
+polar-h10 info                       # model, firmware, battery, supported ECG/ACC settings
+polar-h10 stream                     # live heart rate + RR intervals
+polar-h10 stream --hr --ecg --acc    # everything at once
+polar-h10 stream --ecg --csv recordings --duration 300   # 5 min of ECG to CSV
+polar-h10 stream -d A1B2C3D4 --acc --acc-rate 100 --acc-range 4
 ```
 
+`-d/--device` takes either the BLE address or the 8-character device ID printed
+on the sensor (it is also the end of the advertised name `Polar H10 A1B2C3D4`).
+Without it, the first H10 found is used. Add `-v` for debug logging.
+`python -m polarh10 ...` works too.
 
-4. Finally, to let the SDK use the bluetooth it needs [Bluetooth related permissions](https://developer.android.com/guide/topics/connectivity/bluetooth/permissions). On your application `AndroidManifest.xml` following permissions need to be listed:
+CSV files (`--csv DIR`):
 
-```xml
-   <!-- Polar SDK needs Bluetooth scan permission to search for BLE devices. Polar BLE SDK doesn't use the scan
-    to decide the location so "neverForLocation" permission flag can be used.-->
-    <uses-permission
-        android:name="android.permission.BLUETOOTH_SCAN"
-        android:usesPermissionFlags="neverForLocation"
-        tools:targetApi="s" />
+* `hr-*.csv`: `host_time, bpm, rr_ms (space separated), contact`
+* `ecg-*.csv`: `host_time, sensor_ns, microvolts`
+* `acc-*.csv`: `host_time, sensor_ns, x_mg, y_mg, z_mg`
 
-    <!-- Polar SDK needs Bluetooth connect permission to connect for found BLE devices.-->
-    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+`host_time` is your computer's Unix time when the packet arrived. `sensor_ns` is
+the H10's own per-sample clock in nanoseconds. It is precise for intervals
+between samples, but its origin isn't wall-clock time.
 
-    <!-- Allows Polar SDK to connect to paired bluetooth devices. Legacy Bluetooth permission,
-     which is needed on devices with API 30 (Android Q) or older. -->
-    <uses-permission
-        android:name="android.permission.BLUETOOTH"
-        android:maxSdkVersion="30" />
+## Live dashboard
 
-    <!-- Allows Polar SDK to discover and pair bluetooth devices. Legacy Bluetooth permission,
-     which is needed on devices with API 30 (Android Q) or older. -->
-    <uses-permission
-        android:name="android.permission.BLUETOOTH_ADMIN"
-        android:maxSdkVersion="30" />
-
-    <!-- Polar SDK needs the fine location permission to get results for Bluetooth scan. Request
-    fine location permission on devices with API 30 (Android Q). Note, if your application 
-    needs location for other purposes than bluetooth then remove android:maxSdkVersion="30"-->
-    <uses-permission
-        android:name="android.permission.ACCESS_FINE_LOCATION"
-        android:maxSdkVersion="30" />
-
-   <!-- The coarse location permission is needed, if fine location permission is requested. Request
-     coarse location permission on devices with API 30 (Android Q). Note, if your application 
-    needs location for other purposes than bluetooth then remove android:maxSdkVersion="30" -->
-    <uses-permission
-        android:name="android.permission.ACCESS_COARSE_LOCATION"
-        android:maxSdkVersion="30" />
-
-      <!-- Allow Polar SDK to check and download firmware updates. -->
-    <uses-permission android:name="android.permission.INTERNET" />
-
+```bash
+polar-h10 dashboard              # opens http://localhost:8765 in your browser
+polar-h10 dashboard --demo       # simulated strap, to try it without one
 ```
 
-On your application you must request for the [permissions](https://developer.android.com/guide/topics/permissions). Here is the example how could you request the needed permissions for the SDK:
+A local web server talks to the H10 over Bluetooth and streams every sample to
+the page over a WebSocket. It reconnects by itself if the strap drops out.
+Several browser tabs can watch at once. Use `--host 0.0.0.0` to watch from a
+phone or tablet on the same network.
 
-```kt
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT), PERMISSION_REQUEST_CODE)
-        } else {
-            requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), PERMISSION_REQUEST_CODE)
-        }
-    } else {
-        requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), PERMISSION_REQUEST_CODE)
-    }
+![Heart rate trend, time in zone, RR tachogram, Poincaré plot and RR histogram](desktop/docs/screenshots/dashboard-trends.png)
+
+![HRV analysis table and Lomb–Scargle frequency spectrum](desktop/docs/screenshots/dashboard-hrv.png)
+
+![Accelerometer in motion view, posture, stream diagnostics, device details and event log](desktop/docs/screenshots/dashboard-motion.png)
+
+<details>
+<summary>Full page</summary>
+
+![The whole dashboard](desktop/docs/screenshots/dashboard-full.png)
+
+</details>
+
+### From a real strap
+
+A 13-minute session with a real Polar H10:
+
+![RR tachogram, Poincaré plot, RR histogram, HRV analysis and frequency spectrum from a real Polar H10](desktop/docs/screenshots/live-rr-hrv.webp)
+
+The accelerometer in Raw view while keeping still. Gravity shows up as about
+−1000 mG on X, which the posture panel reads as upright:
+
+![Raw accelerometer and posture panel from a real Polar H10](desktop/docs/screenshots/live-accelerometer.webp)
+
+What the page shows:
+
+* **Vitals:** heart rate with zone, skin contact, session min/avg/max; last RR
+  and instantaneous HR; RMSSD/SDNN; DFA α1; breathing rate; movement and posture.
+* **ECG monitor:** sweeping trace on ECG paper (12.5/25/50 mm/s, auto or fixed
+  gain, 1 mV calibration pulse), optional baseline filter, R-peak markers from a
+  Pan–Tompkins-style detector, and a Freeze control (Space).
+* **Heart rate trend** with zone bands, plus **time in zone** (set age or max HR in ⚙).
+* **RR tachogram** with artifact and ectopic beats flagged, a **Poincaré plot**
+  with SD1/SD2 ellipse, and an **RR histogram**.
+* **HRV analysis** over a 1, 2 or 5 minute window:
+  * time domain: mean/median RR, SDNN, RMSSD, ln RMSSD, SDSD, pNN50/20, CV,
+    HR stats, triangular index, Baevsky stress index;
+  * frequency domain: Lomb–Scargle VLF/LF/HF power, n.u., LF/HF, peak frequencies;
+  * nonlinear: SD1, SD2, SD1/SD2, ellipse area, DFA α1.
+* **Accelerometer:** X/Y/Z and |a|, raw or "Motion" (gravity removed). A
+  **posture** bubble level shows tilt, lean and side angles, activity level and
+  step cadence.
+* **Diagnostics:** measured ECG/ACC sample rates, frame counters, parse errors,
+  latency, and how well the sensor's beats match beats found in the raw ECG.
+  Also device details (firmware, serial, RSSI, battery) and an event log.
+* **Record** (R) saves `hr.csv`, `rr.csv`, `ecg.csv`, `acc.csv` and `markers.csv`
+  into `recordings/session-…/`. **Marker** (M, Shift-click to name it)
+  annotates the charts and the recording.
+
+Beats that differ from the recent median by more than 20% are treated as
+artifacts or ectopic beats and left out of HRV. The breathing, posture and
+cadence values are estimates. This is not a medical device.
+
+## Python API
+
+```python
+import asyncio
+from polarh10 import PolarH10, find_device
+
+async def main():
+    device = await find_device()          # or find_device("A1B2C3D4")
+    async with PolarH10(device) as h10:
+        print(await h10.device_info(), await h10.battery_level())
+
+        await h10.start_heart_rate(lambda hr: print(hr.bpm, hr.rr_ms))
+        await h10.start_ecg(lambda samples: print(len(samples), "ECG samples"))
+        await h10.start_acc(lambda s: print(s[-1]), sample_rate=50, range_g=2)
+
+        await asyncio.sleep(30)           # streams stop on exit
+
+asyncio.run(main())
 ```
 
+Callbacks run on the asyncio loop: keep them fast, or hand data to a queue.
+Lower-level control is available via `h10.available_settings(MeasurementType.ACC)`,
+`h10.start(type, settings)` and `h10.stop(type)`.
 
-### Code example: Heart rate
-See the [example](examples/example-android) folder for the full project. 
+## How it maps to the Polar SDK
 
-#### Key things
+| Polar BLE SDK | Here |
+|---|---|
+| `BlePMDClient` control point / data UUIDs, command flow | `device.PolarH10._command`, `start`, `stop` |
+| `PmdControlPointResponse`, `PmdSetting` | `protocol.parse_control_point_response`, `parse_settings`, `serialize_settings` |
+| `PmdDataFrame` | `protocol.parse_data_frame` |
+| `EcgData` (type 0), `AccData` (raw 0/1/2, compressed 0/1) | `protocol.decode_ecg`, `decode_acc` |
+| `parseDeltaFramesAll` | `protocol.parse_delta_frames` |
+| `PmdTimeStampUtils.getTimeStamps` | `protocol.sample_timestamps` |
 
-1. Load the default api implementation and add callback.
-```kt
-// NOTICE in this code snippet all the features are enabled. 
-// You may enable only the features you are interested
-val api: PolarBleApi = PolarBleApiDefaultImpl.defaultImplementation(applicationContext, 
-        setOf(PolarBleApi.PolarBleSdkFeature.FEATURE_HR,
-                PolarBleApi.PolarBleSdkFeature.FEATURE_POLAR_SDK_MODE,
-                PolarBleApi.PolarBleSdkFeature.FEATURE_BATTERY_INFO,
-                PolarBleApi.PolarBleSdkFeature.FEATURE_POLAR_H10_EXERCISE_RECORDING,
-                PolarBleApi.PolarBleSdkFeature.FEATURE_POLAR_OFFLINE_RECORDING,
-                PolarBleApi.PolarBleSdkFeature.FEATURE_POLAR_ONLINE_STREAMING,
-                PolarBleApi.PolarBleSdkFeature.FEATURE_POLAR_DEVICE_TIME_SETUP,
-                PolarBleApi.PolarBleSdkFeature.FEATURE_DEVICE_INFO)
-        )
-    )
-    
-api.setApiCallback(object : PolarBleApiCallback() {
-   
-    override fun blePowerStateChanged(powered: Boolean) {
-        Log.d("MyApp", "BLE power: $powered")
-    }
-    
-    override fun deviceConnected(polarDeviceInfo: PolarDeviceInfo) {
-        Log.d("MyApp", "CONNECTED: ${polarDeviceInfo.deviceId}")
-    }
-    
-    override fun deviceConnecting(polarDeviceInfo: PolarDeviceInfo) {
-        Log.d("MyApp", "CONNECTING: ${polarDeviceInfo.deviceId}")
-    }
-    
-    override fun deviceDisconnected(polarDeviceInfo: PolarDeviceInfo) {
-        Log.d("MyApp", "DISCONNECTED: ${polarDeviceInfo.deviceId}")
-    }
+Not ported, because the H10 doesn't support it or it needs Polar's PSFTP file
+protocol: offline recordings, exercise/HR recording stored on the strap, firmware
+update, PPG/PPI/gyro/magnetometer (Verity Sense / OH1 / watches).
 
-    override fun bleSdkFeatureReady(identifier: String, feature: PolarBleApi.PolarBleSdkFeature) {
-        Log.d(TAG, "Polar BLE SDK feature $feature is ready")
-    }
-           
-    override fun disInformationReceived(identifier: String, uuid: UUID, value: String) {
-        Log.d("MyApp", "DIS INFO uuid: $uuid value: $value")
-    }
+## Tests
 
-    override fun batteryLevelReceived(identifier: String, level: Int) {
-        Log.d("MyApp", "BATTERY LEVEL: $level")
-    }
-})
-```
-2.  Request permissions
-```kt
-if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT), PERMISSION_REQUEST_CODE)
-    } else {
-        requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), PERMISSION_REQUEST_CODE)
-    }
-} else {
-    requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), PERMISSION_REQUEST_CODE)
-}
-  
+From the `desktop/` folder:
 
-// callback is invoked after granted or denied permissions
-override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
-}
+```bash
+pip install -e '.[dev]' && pytest     # protocol parsing + dashboard server (demo mode)
+node --test tests/js                  # HRV, breathing, posture and cadence maths
 ```
 
-3. Cleanup functionality when desired, e.g.
-```kt
-public override fun onDestroy() {
-    super.onDestroy()
-    api.shutDown()
-}
-```
+None of the tests need a sensor.
 
-4.  Connect to a Polar device using `api.connectToDevice(<DEVICE_ID>)` where `<DEVICE_ID>` is the deviceID printed to your sensor. To connect to a nearby device or use scan/stream APIs, launch a coroutine and collect the returned `Flow`s:
-```kt
-lifecycleScope.launch {
-    try {
-        api.autoConnectToDevice(-50, null, null)
-    } catch (e: Exception) {
-        Log.e("MyApp", "Auto connect failed", e)
-    }
-}
+## Troubleshooting
 
-val searchJob = lifecycleScope.launch {
-    api.searchForDevice()
-        .catch { error -> Log.e("MyApp", "Search failed", error) }
-        .collect { polarDeviceInfo ->
-            Log.d("MyApp", "FOUND: ${polarDeviceInfo.deviceId}")
-        }
-}
-// Cancel the scan when you no longer need it.
-searchJob.cancel()
-
-override fun bleSdkFeatureReady(identifier: String, feature: PolarBleApi.PolarBleSdkFeature) {
-    if (feature == PolarBleApi.PolarBleSdkFeature.FEATURE_POLAR_ONLINE_STREAMING) {
-        lifecycleScope.launch {
-            try {
-                if (PolarBleApi.PolarDeviceDataType.PPI in api.getAvailableOnlineStreamDataTypes(identifier)) {
-                    api.startPpiStreaming(identifier)
-                        .catch { error -> Log.e("MyApp", "PPI stream failed", error) }
-                        .collect { ppiData ->
-                            Log.d("MyApp", "PPI samples: ${ppiData.samples.size}")
-                        }
-                }
-            } catch (e: Exception) {
-                Log.e("MyApp", "Failed to query stream types", e)
-            }
-        }
-    }
-}
-```
-
-
-
-**Full example:** [examples/example-android](examples/example-android)
-
-[↑ Back to contents](#contents)
-
-
----
-
-### iOS getting started
-
-**Requirements:**
-- iOS 14.0+
-- watchOS is listed in the package manifest but is not fully supported; see [issue #479](https://github.com/polarofficial/polar-ble-sdk/issues/479) for current status.
-- Xcode 13.2+ / Swift 5.5+ when using Swift Package Manager
-
-### Dependencies
-*  [Swift Protobuf 1.6.0](https://github.com/apple/swift-protobuf) (SPM: `from: 1.6.0`; CocoaPods: `~> 1.0`)
-*  [Zip 2.1.2](https://github.com/marmelroy/Zip) (SPM: `from: 2.1.2`; CocoaPods: `~> 2.1.2`)
-*  [RxSwift 6.0](https://github.com/ReactiveX/RxSwift) or above
-
-For SDK 8.x and newer, RxSwift is not required; the SDK uses Swift concurrency / async-await APIs
-
-### Installation
-#### CocoaPods
-
-If you use [CocoaPods](https://guides.cocoapods.org/using/using-cocoapods.html) to manage your dependencies, add PolarBleSdk to your `Podfile`:
-
-```rb
-# Podfile
-
-use_frameworks!
-
-target 'YOUR_TARGET_NAME' do
-    pod 'PolarBleSdk', '~> 8.3.0' # Update version to latest available SDK version
-end
-```
-
-#### Swift Package Manager
-Add PolarBleSdk as a dependency to your `Package.swift` manifest
-
-```swift
-dependencies: [
-    .package(name: "PolarBleSdk", url: "https://github.com/polarofficial/polar-ble-sdk.git", .upToNextMajor(from: "8.3.0"))
-]
-```
-or alternatively use [XCode package manager](https://developer.apple.com/documentation/swift_packages/adding_package_dependencies_to_your_app) to add Swift package to your project.
-
-> **Note:** Carthage is not supported.
-
-### Setup your application
-* In your project target settings enable __Background Modes__, add  __Uses Bluetooth LE accessories__
-* In your project target property list add the key  [NSBluetoothAlwaysUsageDescription](https://developer.apple.com/documentation/bundleresources/information_property_list/nsbluetoothalwaysusagedescription)
-
-### Code example: Heart rate
-See the [example](examples/example-ios) folder for the full project
-
-#### Key things
-`deviceId` is your Polar device's id.
-This is not required if you are using automatic connection.
-
-1. Import needed packages.
-```swift
-import PolarBleSdk
-```
-
-2. Load the default api implementation and implement desired protocols.
-```swift
-
-class MyController: UIViewController,
-                    PolarBleApiObserver,
-                    PolarBleApiPowerStateObserver,
-                    PolarBleApiDeviceInfoObserver,
-                    PolarBleApiDeviceFeaturesObserver {
-    // NOTICE only FEATURE_HR is enabled, to enable more features add them to the Set
-    // e.g. [.feature_hr, .feature_battery_info]
-    var api = PolarBleApiDefaultImpl.polarImplementation(DispatchQueue.main, 
-                                                          features: [.feature_hr])
-    var hrStreamTask: Task<Void, Never>?
-    var deviceId = "0A3BA92B" // TODO replace this with your device id
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        api.observer = self
-        api.powerStateObserver = self
-        api.deviceFeaturesObserver = self
-        api.deviceInfoObserver = self
-    }
-
-    deinit {
-        hrStreamTask?.cancel()
-    }
-
-    func deviceConnecting(_ polarDeviceInfo: PolarDeviceInfo) {
-        print("DEVICE CONNECTING: \(polarDeviceInfo)")
-    }
-    
-    func deviceConnected(_ polarDeviceInfo: PolarDeviceInfo) {
-        print("DEVICE CONNECTED: \(polarDeviceInfo)")
-    }
-    
-    func deviceDisconnected(_ polarDeviceInfo: PolarDeviceInfo, pairingError: Bool) {
-        print("DISCONNECTED: \(polarDeviceInfo)")
-    }
-    
-    func batteryLevelReceived(_ identifier: String, batteryLevel: UInt) {
-        print("battery level updated: \(batteryLevel)")
-    }
-    
-    func disInformationReceived(_ identifier: String, uuid: CBUUID, value: String) {
-        print("dis info: \(uuid.uuidString) value: \(value)")
-    }
-    
-    func bleSdkFeatureReady(_ identifier: String, feature: PolarBleSdkFeature) {
-        print("Feature \(feature) is ready.")
-        if feature == .feature_hr {
-            // Start HR streaming when feature is ready
-            hrStreamTask?.cancel()
-            hrStreamTask = Task {
-                do {
-                    for try await hrData in api.startHrStreaming(identifier) {
-                        for sample in hrData.samples {
-                            print("HR: \(sample.hr) rrsMs: \(sample.rrsMs)")
-                        }
-                    }
-                } catch {
-                    print("HR stream failed: \(error)")
-                }
-            }
-        }
-    }
-    
-    func blePowerOn() {
-        print("BLE ON")
-    }
-    
-    func blePowerOff() {
-        print("BLE OFF")
-    }
-        
-}
-```
-
-3. Connect to a Polar device using `try api.connectToDevice(deviceId)` for a known device id, `Task { try await api.startAutoConnectToDevice(-55, service: nil, polarDeviceType: nil) }` to auto-connect to a nearby device, or `Task { for try await device in api.searchForDevice() { /* inspect and select a device */ } }` to scan and select the device
-
-**Full example:** [examples/example-ios](examples/example-ios)
-
-[↑ Back to contents](#contents)
-
----
-
-## Examples and demos
-
-| Folder | Description |
-|--------|-------------|
-| [examples/example-android](examples/example-android) | Full-featured Android app demonstrating all SDK capabilities |
-| [examples/example-ios](examples/example-ios) | Full-featured iOS app demonstrating all SDK capabilities |
-| [demos/Android-Demos](demos/Android-Demos) | Android ECG + HR demo application |
-
-[↑ Back to contents](#contents)
-
----
-
-## Migration guides
-- [Polar BLE SDK 5.0.0 Migration Guide](./documentation/MigrationGuide5.0.0.md) – Breaking changes from 4.x to 5.x
-
-[↑ Back to contents](#contents)
-
----
-
-## Troubleshooting and known issues
-
-See [Known Issues](./documentation/KnownIssues.md) for device-specific issues and workarounds.
-
-Common issues:
-- **Connection drops on H10:** Keep the sensor attached to the strap during data transfer. See [KnownIssues.md](./documentation/KnownIssues.md#polar-h10).
-- **Incorrect PPG sample rate on Verity Sense:** Fixed in firmware 2.1.0. See [KnownIssues.md](./documentation/KnownIssues.md#polar-verity-sense).
-
-[↑ Back to contents](#contents)
-
----
-
-## Collaboration
-
-For commercial collaboration with Polar, visit [polar.com/en/business/developers](https://www.polar.com/en/business/developers).
-
-[↑ Back to contents](#contents)
-
----
-
-## SDK Versioning Policy
-
-[Polar BLE SDK Versioning Policy](SDK-VERSIONING-POLICY.md) has been prepared to help users of SDK published in this repository to keep up with its development. It outlines how Polar SDK team handles SDK versioning, OS platform support, and dependencies according to well-defined and widely accepted practices for functional, secure, and useful software toolkits for application developers.
-
-If you use or plan to use SDK in your iOS or Android apps, also make sure to get familiar with the versioning policy. It  helps you to plan how to keep your app up-to-date in terms of SDK features, bug fixes, and platform support. 
-
-We encourage you to update your app with latest SDK code as soon as it becomes available, and work together with us on any issues that you may have with the SDK and its evolution. 
-
-[↑ Back to contents](#contents)
-
----
+* **`Could not find any Polar H10`**: wet the electrodes, put the strap on, and
+  close apps or devices that might hold the connection. Battery low? Replace the CR2025.
+* **ECG/ACC start fails with `INVALID_STATE` / `ALREADY_IN_STATE`**: another app
+  is streaming from the strap. Disconnect it, or take the strap off for ~30 s so it resets.
+* **Fewer ECG samples than 130/s on Linux**: your adapter may be negotiating a
+  small MTU. A newer BlueZ, or a different adapter, usually fixes it.
 
 ## License
 
-### Quick License Summary / Your rights to use the SDK
-You may use, copy and modify the SDK as long as you
-include the original copyright and license notice in any copy of the
-software/source and you comply with the license terms. You are
-allowed to use the SDK for the development of software for your
-private as well as for commercial use for as long as you use the SDK
-in compliance with the license terms.
-
-By exploiting the SDK, you indicate your acceptance of the [License](Polar_SDK_License.txt).
-
-[↑ Back to contents](#contents)
-
----
-
-## Third-party code and licenses
-
-Third-party code and licenses used in Polar BLE SDK: [ThirdPartySoftwareListing.txt](ThirdPartySoftwareListing.txt)
+This repository is a fork of the [Polar BLE SDK](https://github.com/polarofficial/polar-ble-sdk),
+and the upstream SDK files are still in it. They are covered by the
+[Polar SDK License](Polar_SDK_License.txt); third-party notices are in
+[ThirdPartySoftwareListing.txt](ThirdPartySoftwareListing.txt).
