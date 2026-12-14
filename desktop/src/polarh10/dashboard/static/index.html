@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Polar H10 Live</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-heart" id="beatIcon">♥</span><span>Polar H10 <b>Live</b></span></div>
+
+    <div class="conn" id="conn" data-state="offline">
+      <span class="dot"></span>
+      <span id="connText">Connecting to server…</span>
+    </div>
+
+    <div class="devmeta">
+      <span class="meta" id="metaBattery" title="Battery"></span>
+      <span class="meta" id="metaRssi" title="Signal strength when connected"></span>
+    </div>
+
+    <div class="spacer"></div>
+
+    <div class="clock">
+      <span class="clock-label">Connected</span>
+      <span class="clock-value" id="sessionTime">--:--:--</span>
+    </div>
+    <div class="clock" id="recClock" hidden>
+      <span class="clock-label rec-label">Recording</span>
+      <span class="clock-value" id="recTime">00:00:00</span>
+    </div>
+
+    <button class="btn" id="btnMarker" title="Add a marker (M)">Marker <kbd>M</kbd></button>
+    <button class="btn btn-rec" id="btnRecord" title="Record all streams to CSV (R)"><span class="rec-dot"></span><span id="recText">Record</span></button>
+    <button class="btn" id="btnConnect">Disconnect</button>
+    <button class="btn btn-icon" id="btnSettings" title="Settings">⚙</button>
+  </header>
+
+  <main class="grid">
+    <!-- Vital tiles -->
+    <section class="tiles span-12">
+      <article class="tile tile-hr">
+        <div class="tile-head"><span>Heart rate</span><span class="pill" id="contactPill">contact —</span></div>
+        <div class="tile-main"><span class="big" id="hrValue">--</span><span class="unit">bpm</span></div>
+        <div class="tile-sub"><span class="zone-chip" id="zoneChip">Zone —</span><span id="hrRange">min — · avg — · max —</span></div>
+      </article>
+      <article class="tile">
+        <div class="tile-head"><span>RR interval</span><span class="muted" id="beatCount">0 beats</span></div>
+        <div class="tile-main"><span class="big" id="rrValue">--</span><span class="unit">ms</span></div>
+        <div class="tile-sub"><span>Instant HR <b id="instHr">--</b></span><span id="artifactPct">artifacts —</span></div>
+      </article>
+      <article class="tile">
+        <div class="tile-head"><span>HRV · RMSSD</span><span class="muted" id="hrvWindowLabel">5 min</span></div>
+        <div class="tile-main"><span class="big" id="rmssdValue">--</span><span class="unit">ms</span></div>
+        <div class="tile-sub"><span>SDNN <b id="sdnnTile">--</b> ms</span><span>ln RMSSD <b id="lnRmssd">--</b></span></div>
+      </article>
+      <article class="tile">
+        <div class="tile-head"><span>DFA α1</span><span class="muted">2 min</span></div>
+        <div class="tile-main"><span class="big" id="dfaValue">--</span></div>
+        <div class="tile-sub"><span id="dfaText">Needs ~2 min of clean beats</span></div>
+      </article>
+      <article class="tile">
+        <div class="tile-head"><span>Breathing</span><span class="muted" id="breathSource">est.</span></div>
+        <div class="tile-main"><span class="big" id="breathValue">--</span><span class="unit">br/min</span></div>
+        <div class="tile-sub"><span id="breathText">Hold still for a reading</span></div>
+      </article>
+      <article class="tile">
+        <div class="tile-head"><span>Movement</span><span class="muted" id="postureLabel">—</span></div>
+        <div class="tile-main"><span class="big big-text" id="activityValue">--</span></div>
+        <div class="tile-sub"><span>Intensity <b id="intensityValue">--</b> mG</span><span>Cadence <b id="cadenceValue">--</b></span></div>
+      </article>
+    </section>
+
+    <!-- ECG monitor -->
+    <section class="panel span-12">
+      <div class="panel-head">
+        <h2>ECG <span class="muted">single lead · 130 Hz · µV</span></h2>
+        <div class="controls">
+          <label>Speed
+            <select id="ecgSpeed">
+              <option value="12.5">12.5 mm/s</option>
+              <option value="25" selected>25 mm/s</option>
+              <option value="50">50 mm/s</option>
+            </select>
+          </label>
+          <label>Gain
+            <select id="ecgGain">
+              <option value="auto" selected>Auto</option>
+              <option value="5">5 mm/mV</option>
+              <option value="10">10 mm/mV</option>
+              <option value="20">20 mm/mV</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" id="ecgFilter" checked /> Baseline filter</label>
+          <label class="check"><input type="checkbox" id="ecgPeaks" checked /> R-peaks</label>
+          <button class="btn btn-small" id="ecgPause">Freeze</button>
+        </div>
+      </div>
+      <div class="ecg-wrap">
+        <canvas id="ecgGrid"></canvas>
+        <canvas id="ecgTrace"></canvas>
+        <div class="ecg-overlay" id="ecgOverlay" hidden>No skin contact: wet the electrodes</div>
+        <div class="ecg-readout">
+          <span><b id="ecgUv">--</b> µV</span>
+          <span><b id="ecgHz">--</b> Hz</span>
+          <span>R-R (ECG) <b id="ecgRr">--</b> ms</span>
+          <span id="ecgScale">25 mm/s · auto</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- HR trend + zones -->
+    <section class="panel span-8">
+      <div class="panel-head">
+        <h2>Heart rate trend</h2>
+        <div class="controls seg" id="hrWindow">
+          <button data-v="120">2 min</button>
+          <button data-v="300" class="on">5 min</button>
+          <button data-v="900">15 min</button>
+          <button data-v="3600">60 min</button>
+        </div>
+      </div>
+      <canvas class="chart" id="hrChart" style="height: 220px"></canvas>
+    </section>
+    <section class="panel span-4">
+      <div class="panel-head"><h2>Time in zone</h2><span class="muted" id="maxHrLabel">max HR —</span></div>
+      <div class="zones" id="zones"></div>
+    </section>
+
+    <!-- RR analytics -->
+    <section class="panel span-6">
+      <div class="panel-head">
+        <h2>RR tachogram</h2>
+        <div class="legend"><span class="sw sw-rr"></span>clean <span class="sw sw-art"></span>artifact / ectopic</div>
+      </div>
+      <canvas class="chart" id="rrChart" style="height: 220px"></canvas>
+    </section>
+    <section class="panel span-3">
+      <div class="panel-head"><h2>Poincaré</h2><span class="muted" id="poincareInfo">SD1 — · SD2 —</span></div>
+      <canvas class="chart" id="poincareChart" style="height: 220px"></canvas>
+    </section>
+    <section class="panel span-3">
+      <div class="panel-head"><h2>RR distribution</h2><span class="muted">50 ms bins</span></div>
+      <canvas class="chart" id="histChart" style="height: 220px"></canvas>
+    </section>
+
+    <!-- HRV metrics + spectrum -->
+    <section class="panel span-4">
+      <div class="panel-head"><h2>HRV analysis</h2><span class="muted" id="hrvInfo">window —</span></div>
+      <table class="metrics" id="hrvTable"></table>
+    </section>
+    <section class="panel span-8 panel-fill">
+      <div class="panel-head">
+        <h2>Frequency spectrum <span class="muted">Lomb–Scargle PSD of RR</span></h2>
+        <div class="controls">
+          <div class="legend"><span class="sw sw-vlf"></span>VLF <span class="sw sw-lf"></span>LF <span class="sw sw-hf"></span>HF</div>
+          <div class="seg" id="psdScale">
+            <button data-v="0" class="on">Linear</button>
+            <button data-v="1">Log</button>
+          </div>
+        </div>
+      </div>
+      <div class="chart-fill"><canvas id="psdChart"></canvas></div>
+    </section>
+
+    <!-- Accelerometer -->
+    <section class="panel span-8">
+      <div class="panel-head">
+        <h2>Accelerometer <span class="muted" id="accInfo">mG</span></h2>
+        <div class="controls">
+          <div class="legend"><span class="sw sw-x"></span>X <span class="sw sw-y"></span>Y <span class="sw sw-z"></span>Z <span class="sw sw-m"></span>|a|</div>
+          <div class="seg" id="accMode">
+            <button data-v="0" class="on" title="Raw acceleration including gravity">Raw</button>
+            <button data-v="1" title="Gravity removed (5 s high-pass, 0.1 s smoothing): shows movement and breathing">Motion</button>
+          </div>
+          <div class="seg" id="accWindow">
+            <button data-v="5">5 s</button>
+            <button data-v="10" class="on">10 s</button>
+            <button data-v="30">30 s</button>
+          </div>
+        </div>
+      </div>
+      <canvas class="chart" id="accChart" style="height: 240px"></canvas>
+    </section>
+    <section class="panel span-4">
+      <div class="panel-head"><h2>Posture</h2><span class="muted" id="tiltInfo">tilt —</span></div>
+      <div class="posture">
+        <canvas id="levelChart" class="level"></canvas>
+        <table class="metrics compact" id="postureTable"></table>
+      </div>
+    </section>
+
+    <!-- Diagnostics -->
+    <section class="panel span-4">
+      <div class="panel-head"><h2>Signal &amp; streams</h2></div>
+      <table class="metrics compact" id="streamTable"></table>
+    </section>
+    <section class="panel span-4">
+      <div class="panel-head">
+        <h2>Device</h2>
+        <button class="btn btn-small" id="btnScan">Scan</button>
+      </div>
+      <table class="metrics compact" id="deviceTable"></table>
+      <div class="scan-list" id="scanList"></div>
+    </section>
+    <section class="panel span-4">
+      <div class="panel-head"><h2>Event log</h2><span class="muted" id="recFolder"></span></div>
+      <ol class="log" id="log"></ol>
+    </section>
+  </main>
+
+  <footer class="foot">
+    Not a medical device. HRV, breathing, posture and cadence are estimates computed in your browser from the H10's RR, ECG and accelerometer streams.
+  </footer>
+
+  <dialog id="settingsDialog">
+    <form method="dialog" class="settings">
+      <h2>Settings</h2>
+      <fieldset>
+        <legend>Heart-rate zones</legend>
+        <label>Age <input type="number" id="setAge" min="10" max="100" placeholder="e.g. 35" /></label>
+        <label>Max HR <input type="number" id="setMaxHr" min="100" max="230" /></label>
+        <label>Resting HR <input type="number" id="setRestHr" min="30" max="110" /></label>
+        <p class="hint">Max HR defaults to 208 − 0.7 × age (Tanaka). Zones are % of max HR: Z1 50–60, Z2 60–70, Z3 70–80, Z4 80–90, Z5 90–100.</p>
+      </fieldset>
+      <fieldset>
+        <legend>HRV</legend>
+        <label>Analysis window
+          <select id="setHrvWindow">
+            <option value="60">1 min</option>
+            <option value="120">2 min</option>
+            <option value="300" selected>5 min (standard)</option>
+          </select>
+        </label>
+      </fieldset>
+      <fieldset>
+        <legend>Accelerometer (on the sensor)</legend>
+        <label>Sample rate
+          <select id="setAccRate"><option>25</option><option>50</option><option>100</option><option>200</option></select> Hz
+        </label>
+        <label>Range
+          <select id="setAccRange"><option value="2">±2 G</option><option value="4">±4 G</option><option value="8">±8 G</option></select>
+        </label>
+      </fieldset>
+      <div class="dialog-actions">
+        <button value="cancel" class="btn">Cancel</button>
+        <button value="ok" class="btn btn-primary" id="settingsSave">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

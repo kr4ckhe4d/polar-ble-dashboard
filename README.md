@@ -2,6 +2,10 @@
 
 Official SDK for Polar sensors and watches on **Android** and **iOS**. Build apps that connect via Bluetooth LE and stream real-time heart rate, ECG, accelerometer, PPG, and more from Polar devices.
 
+> **This fork adds [`desktop/`](desktop/):** a Python port for the **Polar H10** on macOS, Windows and Linux, with a live browser dashboard for ECG, heart rate, HRV and motion. See [desktop/README.md](desktop/README.md).
+>
+> ![Polar H10 live dashboard](desktop/docs/screenshots/dashboard-top.png)
+
 ---
 
 ## Contents
