@@ -8,7 +8,7 @@ a live browser dashboard for ECG, heart rate, HRV and motion.
 
 ![Live dashboard: vitals and ECG monitor](docs/screenshots/dashboard-top.png)
 
-<sub>Screenshots use the built-in demo mode (`polar-h10 dashboard --demo`), which simulates a strap.</sub>
+<sub>Most screenshots use the built-in demo mode (`polar-h10 dashboard --demo`), which simulates a strap. [Two more below](#from-a-real-strap) come from a real Polar H10.</sub>
 
 | Stream | Source | Rate | Units |
 |---|---|---|---|
@@ -102,6 +102,17 @@ phone or tablet on the same network.
 ![The whole dashboard](docs/screenshots/dashboard-full.png)
 
 </details>
+
+### From a real strap
+
+A 13-minute session with a real Polar H10:
+
+![RR tachogram, Poincaré plot, RR histogram, HRV analysis and frequency spectrum from a real Polar H10](docs/screenshots/live-rr-hrv.webp)
+
+The accelerometer in Raw view while keeping still. Gravity shows up as about
+−1000 mG on X, which the posture panel reads as upright:
+
+![Raw accelerometer and posture panel from a real Polar H10](docs/screenshots/live-accelerometer.webp)
 
 What the page shows:
 
