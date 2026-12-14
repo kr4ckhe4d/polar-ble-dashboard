@@ -29,14 +29,6 @@ pip install -e .
 
 (or `uv venv && uv pip install -e .`)
 
-This repository is a fork of the Polar BLE SDK, which is large. To download only
-this folder:
-
-```bash
-git clone --filter=blob:none --sparse https://github.com/kr4ckhe4d/polar-ble-dashboard.git
-cd polar-ble-dashboard && git sparse-checkout add desktop && cd desktop
-```
-
 ## Before you start
 
 * **Wear the strap and wet the electrodes.** The H10 only advertises when it

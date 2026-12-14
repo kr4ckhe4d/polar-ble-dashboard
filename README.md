@@ -32,14 +32,6 @@ pip install -e .
 
 (or `uv venv && uv pip install -e .`)
 
-This repository is a fork of the Polar BLE SDK, which is large. To download only
-this folder:
-
-```bash
-git clone --filter=blob:none --sparse https://github.com/kr4ckhe4d/polar-ble-dashboard.git
-cd polar-ble-dashboard && git sparse-checkout add desktop && cd desktop
-```
-
 ## Before you start
 
 * **Wear the strap and wet the electrodes.** The H10 only advertises when it
@@ -184,6 +176,9 @@ Not ported, because the H10 doesn't support it or it needs Polar's PSFTP file
 protocol: offline recordings, exercise/HR recording stored on the strap, firmware
 update, PPG/PPI/gyro/magnetometer (Verity Sense / OH1 / watches).
 
+Polar's own protocol references are in [`technical_documentation/`](technical_documentation/):
+how the H10 measures ECG, and the online (streaming) and offline measurement specs.
+
 ## Tests
 
 From the `desktop/` folder:
@@ -206,7 +201,7 @@ None of the tests need a sensor.
 
 ## License
 
-This repository is a fork of the [Polar BLE SDK](https://github.com/polarofficial/polar-ble-sdk),
-and the upstream SDK files are still in it. They are covered by the
-[Polar SDK License](Polar_SDK_License.txt); third-party notices are in
-[ThirdPartySoftwareListing.txt](ThirdPartySoftwareListing.txt).
+This repository started as a fork of the
+[Polar BLE SDK](https://github.com/polarofficial/polar-ble-sdk). The desktop port
+follows that SDK's protocol code, and the documents in `technical_documentation/`
+are Polar's. Both fall under the [Polar SDK License](Polar_SDK_License.txt).
